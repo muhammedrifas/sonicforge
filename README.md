@@ -12,19 +12,18 @@ A multi utility Android audio manager and editor built with **Flutter** and **Da
 ### Basic Mode Workflow
 1. **Input Audio:** Load an audio file, extract audio from a video, or record live; preview with waveform visualization, range selection, and a live playhead cursor.
 2. **Operation & Preview:** Choose from operation chips and preview processed results before saving:
-   - **Trim (Lossless)** (`-c copy` without re-encoding) & **Trim & Fades** (range selection with fade-in/fade-out)
-   - **Reverse Audio** (full track or selected range)
-   - **Loudness & LUFS** (EBU R128 loudness normalization or gain boost)
-   - **Pitch & Tempo** (speed, semitone pitch shift, and Slowed + Reverb preset)
-   - **Auto-Silence Cut** (threshold and minimum pause duration)
-   - **Channel Repair** (`L -> Both`, `R -> Both`, or `Mono`)
-   - **Target Size Compress** (bitrate calculation for a target size in MB)
-   - **Noise / Hum Clean** (offline FFT denoising)
-   - **Tags & Privacy Strip** (edit tags or strip metadata)
-   - **Format Selection:** Export across `MP3`, `M4A`, `WAV`, `FLAC`, and `OGG` (defaulting to source format or `MP3` for extracted video audio).
-   - **Explicit Chaining & Reset:** Promote processed previews to become the new working input or reset back to the original audio at any time.
-3. **Save Output:** Save with a customizable file name, folder selection, sticky custom folder support, default folder reset, and Storage Access Framework (`saveFile`) fallback on Android.
-- **Batch Queue:** Queue multiple audio files for sequential batch processing.
+    - **Trim (Lossless)** (`-c copy` without re-encoding) & **Trim & Fades** (range selection with fade-in/fade-out)
+    - **Reverse Audio** (full track or selected range)
+    - **Loudness & LUFS** (EBU R128 loudness normalization or gain boost)
+    - **Pitch & Tempo** (speed, semitone pitch shift, and Slowed + Reverb preset)
+    - **Auto-Silence Cut** (threshold and minimum pause duration)
+    - **Channel Repair** (`L -> Both`, `R -> Both`, or `Mono`)
+    - **Target Size Compress** (bitrate calculation for a target size in MB)
+    - **Noise / Hum Clean** (offline FFT denoising)
+    - **Tags & Privacy Strip** (edit tags or strip metadata)
+    - **Format Selection:** Export across `MP3`, `M4A`, `WAV`, `FLAC`, and `OGG` (defaulting to source format or `MP3` for extracted video audio).
+    - **Explicit Chaining & Reset:** Promote processed previews to become the new working input or reset back to the original audio at any time.
+3. **Save Output:** Save directly through the Android system save sheet with a pre-filled file name.
 
 ## Environment & Stack
 
@@ -34,5 +33,5 @@ A multi utility Android audio manager and editor built with **Flutter** and **Da
 
 ## Roadmap
 
-- **Phase 3 — Live Loop & Performance Recorder:** Indefinite gapless A-B looping, real-time speed/pitch/FX modulation, seamless reverse playback, and chronological mixer-output recording.
-- **Phase 4 — Advanced Multi-Track Timeline:** Non-destructive multi-track timeline editor with clip arrangement, undo/redo, per-track/master effects, and mixdown export.
+- **Phase 3 — Live Loop & Performance Recorder:** Dropped.
+- **Phase 4 (Planned) — Advanced Multi-Track Timeline:** Non-destructive multi-track timeline editor with clip arrangement, undo/redo, per-track/master effects, and mixdown export.
