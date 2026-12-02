@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
 import 'package:path/path.dart' as p;
 import 'package:record/record.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../../core/models/audio_file_info.dart';
 import '../../../core/services/ffmpeg_service.dart';
 import '../../../core/services/soloud_engine_service.dart';
@@ -14,7 +13,6 @@ import '../../../core/widgets/processing_sheet.dart';
 import '../../../core/widgets/waveform_view.dart';
 import '../controllers/basic_mode_controller.dart';
 import '../models/basic_tool_models.dart';
-import '../widgets/batch_queue_sheet.dart';
 
 class BasicModeScreen extends ConsumerStatefulWidget {
   const BasicModeScreen({super.key});
@@ -58,6 +56,8 @@ class _BasicModeScreenState extends ConsumerState<BasicModeScreen> {
   String? _playingTargetPath;
   bool _isPaused = false;
   double _playheadFrac = 0.0;
+  // Kept for future selected-range loop toggle in Basic Mode
+  // ignore: unused_field
   Duration _playRangeStart = Duration.zero;
   Duration _playRangeEnd = Duration.zero;
   Timer? _playTimer;
@@ -468,125 +468,38 @@ class _BasicModeScreenState extends ConsumerState<BasicModeScreen> {
     }
   }
 
-  Future<void> _openSaveDialog() async {
+  /// Directly invokes the OS save dialog with a pre-filled file name so there is no extra app dialog.
+  Future<void> _saveOutputDirect() async {
     final targetInfo = _previewInfo ?? _workingInfo;
     if (targetInfo == null) return;
 
-    final storage = ref.read(storageServiceProvider);
-    final defaultDir = await storage.getDefaultExportDir();
-    String currentFolder = await storage.getActiveSaveDir();
-    bool useSafPicker = (await storage.getCustomSaveDir()) != null;
+    final srcFile = File(targetInfo.path);
+    if (!await srcFile.exists() || await srcFile.length() == 0) {
+      _showMsg('Save failed: audio file is missing or empty.');
+      return;
+    }
 
     final rawExt = p.extension(targetInfo.path).replaceFirst('.', '').toLowerCase();
-    final currentExt = rawExt.isEmpty ? _outputExt : rawExt;
-    final defaultBase = '${p.basenameWithoutExtension(_originalInfo?.name ?? targetInfo.name)}_edited';
-
-    final nameCtrl = TextEditingController(text: defaultBase);
-    final folderLabelCtrl = TextEditingController(text: currentFolder);
-
-    if (!mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Save Audio Output'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: InputDecoration(
-                  labelText: 'File Name',
-                  suffixText: '.$currentExt',
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: folderLabelCtrl,
-                readOnly: true,
-                decoration: const InputDecoration(
-                  labelText: 'Current Target Folder',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  TextButton.icon(
-                    onPressed: () async {
-                      final picked = await storage.pickSaveDirectory();
-                      if (picked != null && picked.isNotEmpty) {
-                        currentFolder = picked;
-                        folderLabelCtrl.text = picked;
-                        useSafPicker = true;
-                        await storage.setCustomSaveDir(picked);
-                        setDialogState(() {});
-                      }
-                    },
-                    icon: const Icon(Icons.folder_open),
-                    label: const Text('Choose Folder'),
-                  ),
-                  TextButton.icon(
-                    onPressed: () async {
-                      await storage.clearCustomSaveDir();
-                      currentFolder = defaultDir;
-                      folderLabelCtrl.text = defaultDir;
-                      useSafPicker = false;
-                      setDialogState(() {});
-                    },
-                    icon: const Icon(Icons.restart_alt),
-                    label: const Text('Default'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
-          ],
-        ),
-      ),
-    );
-
-    if (confirmed != true) return;
+    final ext = rawExt.isEmpty ? _outputExt : rawExt;
+    final defaultBase = '${p.basenameWithoutExtension(_originalInfo?.name ?? targetInfo.name)}_edited'
+        .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final fileNameWithExt = '$defaultBase.$ext';
 
     try {
-      final cleanName = nameCtrl.text.trim().replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-      final baseName = cleanName.isEmpty ? defaultBase : cleanName;
-      final fileNameWithExt = '$baseName.$currentExt';
-
-      final savedPath = await storage.saveAudioFile(
-        sourceFile: File(targetInfo.path),
-        targetFolder: currentFolder,
+      final storage = ref.read(storageServiceProvider);
+      final savedUriOrPath = await storage.saveFileWithSaf(
+        sourceFile: srcFile,
         fileNameWithExt: fileNameWithExt,
-        preferSaf: useSafPicker,
       );
 
-      if (savedPath == null || savedPath.isEmpty) {
+      if (savedUriOrPath == null || savedUriOrPath.isEmpty) {
         _showMsg('Save cancelled.');
         return;
       }
 
-      if (mounted) {
-        final isLocalFile = !savedPath.startsWith('content://') && await File(savedPath).exists();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Saved: $savedPath'),
-            action: isLocalFile
-                ? SnackBarAction(
-                    label: 'Share',
-                    onPressed: () => Share.shareXFiles([XFile(savedPath)]),
-                  )
-                : null,
-          ),
-        );
-      }
+      _showMsg('Saved: $fileNameWithExt');
     } catch (e) {
-      _showMsg('Failed to save output: $e');
+      _showMsg('Save failed: $e');
     }
   }
 
@@ -613,20 +526,7 @@ class _BasicModeScreenState extends ConsumerState<BasicModeScreen> {
         (_chainSteps > 0 || working.path != _originalInfo!.path);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('SonicForge • Basic'),
-        actions: [
-          IconButton(
-            tooltip: 'Batch Queue',
-            onPressed: () => showModalBottomSheet<void>(
-              context: context,
-              isScrollControlled: true,
-              builder: (_) => const BatchQueueSheet(),
-            ),
-            icon: const Icon(Icons.playlist_play),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('SonicForge • Basic')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -794,11 +694,11 @@ class _BasicModeScreenState extends ConsumerState<BasicModeScreen> {
 
           const SizedBox(height: 16),
 
-          // SECTION 3: SAVE OUTPUT
+          // SECTION 3: SAVE OUTPUT (DIRECT OS SAVE)
           Text('3. Save Output', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           FilledButton.tonalIcon(
-            onPressed: (_previewPath == null && working == null) ? null : _openSaveDialog,
+            onPressed: (_previewPath == null && working == null) ? null : _saveOutputDirect,
             icon: const Icon(Icons.save_alt),
             label: const Text('Save Output'),
           ),

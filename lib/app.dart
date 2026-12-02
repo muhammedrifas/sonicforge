@@ -1,7 +1,6 @@
-// lib/app.dart
 import 'package:flutter/material.dart';
-import 'package:sonic_forge/features/basic_mode/screens/basic_mode_screen.dart';
 import 'core/theme/app_theme.dart';
+import 'features/basic_mode/screens/basic_mode_screen.dart';
 
 class SonicForgeApp extends StatelessWidget {
   const SonicForgeApp({super.key});
@@ -31,8 +30,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   Widget build(BuildContext context) {
     final screens = <Widget>[
       const BasicModeScreen(),
-      const _PhasePlaceholder(title: 'Live Loop & Capture', subtitle: 'Ready for Phase 3'),
-      const _PhasePlaceholder(title: 'Multi-Track Studio', subtitle: 'Ready for Phase 4'),
+      const _PhasePlaceholder(
+        title: 'Multi-Track Studio',
+        subtitle: 'Planned for Phase 4 (awaiting confirmation)',
+      ),
     ];
 
     return Scaffold(
@@ -45,11 +46,6 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             icon: Icon(Icons.bolt_outlined),
             selectedIcon: Icon(Icons.bolt),
             label: 'Basic',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.loop_outlined),
-            selectedIcon: Icon(Icons.loop),
-            label: 'Live Loop',
           ),
           NavigationDestination(
             icon: Icon(Icons.graphic_eq_outlined),
