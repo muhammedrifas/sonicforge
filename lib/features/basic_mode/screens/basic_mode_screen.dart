@@ -11,6 +11,8 @@ import '../../../core/services/soloud_engine_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/widgets/processing_sheet.dart';
 import '../../../core/widgets/waveform_view.dart';
+import '../../my_works/models/work_item.dart';
+import '../../my_works/services/works_repository.dart';
 import '../controllers/basic_mode_controller.dart';
 import '../models/basic_tool_models.dart';
 
@@ -18,10 +20,10 @@ class BasicModeScreen extends ConsumerStatefulWidget {
   const BasicModeScreen({super.key});
 
   @override
-  ConsumerState<BasicModeScreen> createState() => _BasicModeScreenState();
+  ConsumerState<BasicModeScreen> createState() => BasicModeScreenState();
 }
 
-class _BasicModeScreenState extends ConsumerState<BasicModeScreen> {
+class BasicModeScreenState extends ConsumerState<BasicModeScreen> {
   static const List<String> _formats = ['mp3', 'm4a', 'wav', 'flac', 'ogg'];
 
   AudioFileInfo? _originalInfo;
@@ -80,6 +82,22 @@ class _BasicModeScreenState extends ConsumerState<BasicModeScreen> {
     unawaited(_recorder.dispose());
     unawaited(_stopPlayback());
     super.dispose();
+  }
+
+  /// Called from My Works when the user taps "Load in Basic Mode".
+  Future<void> loadExternalAudioPath(String filePath) async {
+    if (_isRecording) {
+      _showMsg('Stop live recording first.');
+      return;
+    }
+    final file = File(filePath);
+    if (!await file.exists() || await file.length() == 0) {
+      _showMsg('Selected work file is missing or empty.');
+      return;
+    }
+    await _stopPlayback();
+    final info = await ref.read(ffmpegServiceProvider).inspectFile(filePath);
+    _setLoadedAudio(info, _normalizeExt(p.extension(filePath)));
   }
 
   void _startPlayheadTimer(Duration totalDuration) {
@@ -335,6 +353,7 @@ class _BasicModeScreenState extends ConsumerState<BasicModeScreen> {
     _setLoadedAudio(audioInfo, defaultVideoAudioExt);
   }
 
+  /// Writes live microphone audio to a single canonical path in My Works (zero duplicate copies).
   Future<void> _toggleLiveRecord() async {
     if (_isRecording) {
       final stoppedPath = await _recorder.stop();
@@ -347,8 +366,14 @@ class _BasicModeScreenState extends ConsumerState<BasicModeScreen> {
       }
 
       await _stopPlayback();
-      final info = await ref.read(ffmpegServiceProvider).inspectFile(finalPath);
+      final workItem = await ref.read(worksListProvider.notifier).addOrPromoteWork(
+            sourcePath: finalPath,
+            title: 'live_recording',
+            category: WorkCategory.recorded,
+          );
+      final info = await ref.read(ffmpegServiceProvider).inspectFile(workItem.filePath);
       _setLoadedAudio(info, 'm4a');
+      _showMsg('Saved to My Works: ${workItem.title}.${workItem.format}');
       return;
     }
 
@@ -359,7 +384,9 @@ class _BasicModeScreenState extends ConsumerState<BasicModeScreen> {
     }
 
     await _stopPlayback();
-    final outPath = await ref.read(storageServiceProvider).buildPreviewPath('live_mic', 'rec', 'm4a');
+    final outPath = await ref
+        .read(worksRepositoryProvider)
+        .buildCanonicalWorkPath('live_recording', 'm4a');
     _recordingTempPath = outPath;
 
     await _recorder.start(
@@ -468,7 +495,8 @@ class _BasicModeScreenState extends ConsumerState<BasicModeScreen> {
     }
   }
 
-  /// Directly invokes the OS save dialog with a pre-filled file name so there is no extra app dialog.
+  /// Directly invokes the OS save dialog with a pre-filled file name and registers
+  /// a single canonical work entry without duplicating files.
   Future<void> _saveOutputDirect() async {
     final targetInfo = _previewInfo ?? _workingInfo;
     if (targetInfo == null) return;
@@ -495,6 +523,21 @@ class _BasicModeScreenState extends ConsumerState<BasicModeScreen> {
       if (savedUriOrPath == null || savedUriOrPath.isEmpty) {
         _showMsg('Save cancelled.');
         return;
+      }
+
+      // Move temp preview into My Works if it was a temp file so it stays accessible
+      final worksDir = await ref.read(worksRepositoryProvider).getWorksDir();
+      if (!p.isWithin(worksDir.path, targetInfo.path)) {
+        final workItem = await ref.read(worksListProvider.notifier).addOrPromoteWork(
+              sourcePath: targetInfo.path,
+              title: defaultBase,
+              category: WorkCategory.saved,
+            );
+        if (_previewPath == targetInfo.path && mounted) {
+          setState(() {
+            _previewPath = workItem.filePath;
+          });
+        }
       }
 
       _showMsg('Saved: $fileNameWithExt');
